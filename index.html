@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>4 Pictures per Page PDF</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+<style>
+body {
+    font-family: Arial, sans-serif;
+    background: #eee;
+    text-align: center;
+    padding: 20px;
+}
+
+button, select {
+    padding: 10px 15px;
+    margin: 5px;
+    cursor: pointer;
+}
+
+/* ===== PAGE ===== */
+.page {
+    width: 216mm;   /* Letter width */
+    height: 279mm;  /* Letter height */
+    background: white;
+    margin: 20px auto;
+    padding: 20px;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    page-break-after: always;
+}
+
+/* 2x2 Grid */
+.half {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 20px;
+    margin-bottom: 20px;
+}
+
+/* IMAGE SLOT */
+.slot {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+}
+
+.slot img {
+    flex: 1;
+    width: 100%;
+    object-fit: contain;
+}
+
+.label {
+    margin-top: 10px;
+    font-weight: bold;
+    text-transform: uppercase;
+    font-size: 16px;
+}
+
+/* MODALS */
+.modal {
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.6);
+    display: none;
+    justify-content: center;
+    align-items: center;
+    z-index: 999;
+}
+
+.modal-content {
+    background: white;
+    padding: 20px;
+    border-radius: 8px;
+    width: 300px;
+}
+
+.modal-content input {
+    width: 100%;
+    padding: 8px;
+    margin-top: 10px;
+    font-weight: bold;
+    text-align: center;
+}
+
+.spinner {
+    width: 40px;
+    height: 40px;
+    border: 5px solid #ddd;
+    border-top: 5px solid #007bff;
+    border-radius: 50%;
+    animation: spin 1s linear infinite;
+    margin: auto;
+}
+
+@keyframes spin {
+    100% { transform: rotate(360deg); }
+}
+</style>
+</head>
+<body>
+
+<h2>4 Pictures per Letter Page PDF</h2>
+
+<select id="count">
+    <option value="4">4 Pictures (1 Page)</option>
+    <option value="8">8 Pictures (2 Pages)</option>
+</select>
+
+<br>
+<button onclick="startUpload()">Start Upload</button>
+<button onclick="downloadPDF()">Download PDF</button>
+
+<input type="file" id="fileInput" accept="image/*" hidden>
+<div id="pages"></div>
+
+<!-- LABEL MODAL -->
+<div class="modal" id="labelModal">
+    <div class="modal-content">
+        <p id="labelText"></p>
+        <input id="labelInput" placeholder="ENTER LABEL">
+        <br><br>
+        <button onclick="saveLabel()">OK</button>
+    </div>
+</div>
+
+<!-- LOADING -->
+<div class="modal" id="loading">
+    <div class="modal-content">
+        <div class="spinner"></div>
+        <p>Generating PDF...</p>
+    </div>
+</div>
+
+<script>
+const pagesDiv = document.getElementById("pages");
+const fileInput = document.getElementById("fileInput");
+const countSelect = document.getElementById("count");
+
+const labelModal = document.getElementById("labelModal");
+const labelInput = document.getElementById("labelInput");
+const labelText = document.getElementById("labelText");
+
+let total = 0;
+let current = 0;
+let currentImage = "";
+let currentPage;
+let currentHalf;
+let slotsOnPage = 0;
+
+function startUpload() {
+    total = parseInt(countSelect.value);
+    current = 0;
+    pagesDiv.innerHTML = "";
+    nextImage();
+}
+
+// Create a new page with one half
+function createPage() {
+    currentPage = document.createElement("div");
+    currentPage.className = "page";
+
+    currentHalf = document.createElement("div");
+    currentHalf.className = "half";
+    currentPage.appendChild(currentHalf);
+
+    pagesDiv.appendChild(currentPage);
+    slotsOnPage = 0;
+}
+
+function nextImage() {
+    if (current >= total) return;
+    fileInput.click();
+}
+
+fileInput.onchange = () => {
+    const file = fileInput.files[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = e => {
+        currentImage = e.target.result;
+        showLabelModal();
+    };
+    reader.readAsDataURL(file);
+    fileInput.value = "";
+};
+
+function showLabelModal() {
+    labelInput.value = "";
+    labelText.innerText = `Label for Picture ${current + 1}`;
+    labelModal.style.display = "flex";
+}
+
+labelInput.addEventListener("input", () => {
+    labelInput.value = labelInput.value.toUpperCase();
+});
+
+function saveLabel() {
+    labelModal.style.display = "none";
+
+    // Create a page if none exists or page already has 4 slots
+    if (!currentPage || slotsOnPage >= 4) {
+        createPage();
+    }
+
+    const slot = document.createElement("div");
+    slot.className = "slot";
+    slot.innerHTML = `
+        <img src="${currentImage}">
+        <div class="label">${labelInput.value}</div>
+    `;
+
+    currentHalf.appendChild(slot);
+
+    slotsOnPage++;
+    current++;
+    nextImage();
+}
+
+function downloadPDF() {
+    if (pagesDiv.children.length === 0) {
+        alert("No images to generate PDF!");
+        return;
+    }
+
+    document.getElementById("loading").style.display = "flex";
+    setTimeout(() => {
+        html2pdf()
+            .set({
+                filename: "images.pdf",
+                html2canvas: { scale: 2, useCORS: true },
+                jsPDF: { unit: "mm", format: "letter", orientation: "portrait" },
+                pagebreak: { mode: ['avoid-all'] }
+            })
+            .from(pagesDiv)
+            .save()
+            .then(() => {
+                document.getElementById("loading").style.display = "none";
+            });
+    }, 500);
+}
+</script>
+
+</body>
+</html>
